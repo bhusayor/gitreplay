@@ -25,7 +25,7 @@ Every metric in the normalized model carries one of these states:
 | `dataCutoffDate` | UTC calendar date of `through`. The current day can be in progress. |
 | `visibility` | `public` uses the server’s scope-free token. `personal` uses an owner-bound OAuth session and may include private or internal activity. |
 | `schemaVersion` | Version of the normalized Wrapped transport contract |
-| Algorithm version | Phase 1 metric semantics are versioned with the Wrapped contract. Separate algorithm versions are planned for personality and Code DNA. |
+| Algorithm version | Phase 1 metric semantics are versioned with the Wrapped contract. Personality uses v1 of the rules below. |
 
 Calendar-day streaks are based on the contribution calendar's date semantics returned by GitHub, not inferred local working hours. The UI must not describe them as consecutive 24-hour periods.
 
@@ -81,18 +81,35 @@ Phase 1 language estimates use these rules:
 
 This estimate must never be labelled “lines written,” “code written,” or an exact personal language breakdown. Generated/vendor classification follows GitHub Linguist through the API and inherits its limitations.
 
-## Personality and Code DNA inputs
+## Code changes and features
 
-The scroll-driven replay uses measurable activity patterns, including the exact dates of the longest streak and contribution counts by UTC weekday. It does not assign personality labels.
+The account report discovers up to 100 visible repositories with commit contributions for the selected period. The project report reads the selected repository directly. Both use the annual wrap’s UTC cutoff and authenticated visibility.
 
-Phase 5 will define exact formulas. Eligible inputs may include contribution-type shares, active-day distribution, streak shape, repository concentration, collaboration/review share, language estimate, and temporal consistency. Rules must:
+| Field | Definition |
+| --- | --- |
+| Lines added and removed | Sums of GitHub’s commit diff additions and deletions for author-filtered, non-merge commits in the default branch’s history, by commit date. Each commit SHA is counted once across pages and repositories. GitHub includes tracked text such as documentation, dependencies and generated files. |
+| PRs opened | Count of visible PRs authored by the user and created during the window, in any current state. Repository reports add a repository filter. |
+| PRs merged | Count of the user’s authored PRs merged during the window, regardless of who merged them or when they opened. A PR may contribute to both counts. |
+| Feature highlights | Up to 12 source-linked titles. The project inspects the user’s non-merge commits and up to 50 most recently updated authored PRs merged during the window. Conventional `feat:` or `feature:` titles qualify, including scopes and breaking-change markers. Merged PRs can also qualify via a `feature` or `enhancement` label. Matching titles appear once, preferring the PR. An empty list means no matching evidence was found. |
 
-- be deterministic and versioned;
-- specify minimum sample thresholds;
-- normalize for missing input rather than converting missing values to zero;
-- define tie-breaking;
-- expose plain-language reasons for the result;
-- avoid claims about ability, seniority, productivity, personality off GitHub, or employability.
+History scans resume against the same revision and cursor. Incomplete repository discovery or unreadable pages yield a lower bound when some history was verified. An entirely unreadable history yields unavailable. A successfully inspected empty history yields zero.
+
+## Developer personality v1
+
+The strongest qualifying ratio wins. Ties follow table order. A missing or partial metric cannot qualify. Each result shows the measurement that selected it.
+
+| Personality | Threshold for a score of one |
+| --- | --- |
+| Marathoner | 14 consecutive active days |
+| Reviewer | 12 review contributions |
+| Problem Solver | 12 opened issue contributions |
+| Architect | 6 repositories created |
+| Explorer | Commit contributions in 10 repositories |
+| Collaborator | 20 opened PR contributions |
+| Regular | 80 active days |
+| Weekend Warrior | 65% weekend contributions and at least 10 active days |
+
+Below all thresholds, a profile created in the selected year gets Rookie. A verified empty calendar gets Observer, another verified calendar gets Tinkerer, and insufficient calendar data gets Wildcard. The story, public share card and PNG use the same rule on their respective visibility’s data.
 
 ## Completeness metadata
 

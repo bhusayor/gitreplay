@@ -2,7 +2,7 @@
 
 ## Status
 
-Instrument Serif carries the cover and chapter titles. Bricolage Grotesque is used for the wordmark and large totals, DM Sans for controls and body copy, and IBM Plex Mono for labels and dates. Fonts are hosted with the application. The circular Replay mark combines a play triangle with an open loop and a commit point. It appears in the header, browser icon, and downloadable recap. The homepage pairs a charcoal background with GitHub’s dark green contribution scale. The desktop form sits to the left of a two-band calendar. On phones the form comes first. The cover shows a verified snapshot of @sindresorhus’s public 2025 calendar. Visitors can inspect dates by touch, pointer, or arrow key. The palette and typography live in `src/app/editorial.css`.
+Instrument Serif carries the cover and chapter titles. Bricolage Grotesque is used for the wordmark and large totals, DM Sans for controls and body copy, and IBM Plex Mono for labels and dates. Fonts are hosted with the application. The circular Replay mark combines a play triangle with an open loop and a commit point. It appears in the header, browser icon, and downloadable recap. The homepage pairs a charcoal background with GitHub’s dark green contribution scale. The desktop form sits to the left of a January–December calendar. On phones the form comes first. The date cells form the digits 2026 in green. The year sits beneath the chart, with the selected date alongside it. Visitors can inspect dates by touch, pointer, or arrow key. The palette and typography live in `src/app/editorial.css`.
 
 The lookup input uses a spinner during requests, a GitHub avatar and check when resolved, and an inline list for ambiguous email results. Year and month use one disclosure pattern with a visible current choice, arrow-key navigation, and Escape to close. Chapters use names and a progress rail. ScrollTrigger reveals posters and charts as they enter the snap-scrolling deck. The opener pairs an active-day headline with a date card that switches between first and peak activity.
 
@@ -145,3 +145,5 @@ Implementation should respond to the OS preference and allow a future in-product
 - Test 320 px mobile, common mobile, tablet, laptop, and wide desktop compositions.
 - Establish performance budgets for fonts, initial JavaScript, animation work, and image assets.
 - Document final tokens and reusable patterns here before broad component implementation.
+
+Account and project code-change reports use the same four figures. Each value carries a text label. Incomplete line counts use a ≥ sign and an explanation alongside the numbers. Feature titles link directly to their GitHub evidence. The personality scene pairs a badge with the annual activity that earned it. Its final composition is visible with reduced motion.

@@ -4,7 +4,7 @@ GitReplay is a public GitHub year-in-review experience that turns annual develop
 
 GitReplay turns GitHub activity into an immersive, chapter-by-chapter story. Connect your own account for a personal report that includes private and internal contributions GitHub authorizes, or look up a public profile. A single public match shows the avatar in the input.
 
-The replay snaps between twelve full-height screens. Scroll, swipe, or use Page Up and Page Down to move between sections. The opener shows active days and first and peak dates. Each month has a labeled contribution count. The streak report shows consecutive dates and daily counts for the longest and most recent runs, and the pace chapter compares a typical active day with the busiest periods. In **Repositories**, open a project’s full-screen report for attributed commits, opened pull requests and issues, reviewed pull requests, and each project count’s share of the account’s annual count when both figures are available. Back returns to the same repository list. Year over year compares matched periods. The opener also links to a public friend matchup for contributions, active days, and longest streak. GSAP animates each screen in both scroll directions.
+The replay snaps between fourteen full-height screens. Scroll, swipe, or use Page Up and Page Down to move between sections. The opener shows active days and first and peak dates. Each month has a labeled contribution count. The streak report shows consecutive dates and daily counts for the longest and most recent runs, and the pace chapter compares a typical active day with the busiest periods. In **Repositories**, open a project’s full-screen report for attributed commits, opened pull requests and issues, reviewed pull requests, and each project count’s share of the account’s annual count when both figures are available. Back returns to the same repository list. Year over year compares matched periods. Code changes shows the lines added and removed in authored, non-merge default-branch commits and the counts of PRs opened and merged. Project reports link to the commits and merged PRs that identify feature work. Every wrap includes a developer personality with its supporting evidence. The opener also links to a public friend matchup for contributions, active days, and longest streak. GSAP animates each screen in both scroll directions.
 
 ## Documentation
 
@@ -42,6 +42,7 @@ GitReplay requests the read-only `read:user` scope for contribution data and `of
 | `GET /api/wrapped/[username]?year=2026` | Returns versioned Wrapped statistics. Omitting `year` uses the current UTC year. |
 | `GET /api/github/personal?year=2026` | Returns stats for the verified OAuth session owner. Requires a session cookie and bypasses public caching. |
 | `GET /share/[username]?year=2026` | Shows a public stats card and invites the viewer to create a replay. |
+| `POST /api/github/changes` | Reads account or project code changes through the wrap cutoff. Larger histories return a continuation for the next request. Personal reports require the owner’s session. |
 | `GET /api/health` | Returns `{"status":"ok"}` for application liveness. |
 
 API errors contain a stable code, a public message, and a request ID. A rate-limit response also provides `Retry-After`.

@@ -13,6 +13,8 @@ import { FriendMatch } from "./friend-match";
 import { useChapterMotion, type ChapterMotion } from "./replay-motion";
 import { replayEndpoint } from "@/lib/replay-url";
 import { ActivityPanel, ComparisonPanel, LanguagesPanel, MonthlyPanel, PacePanel, RhythmPanel, WorkPanel, dateLabel, format, formatPercent } from "./story-panels";
+import { developerPersonality } from "@/lib/analytics/personality";
+import { CodeChanges } from "./change-report";
 import { ProjectPage, RepositoriesPanel } from "./repository-replay";
 
 type Chapter = {
@@ -47,6 +49,7 @@ function storyChapters(data: WrappedData, previous: WrappedData | null | undefin
   const languages = data.estimatedRepositoryLanguages.value;
   const comparison = compareYears(data, previous ?? undefined);
   const personal = data.visibility === "personal";
+  const personality = developerPersonality(data);
   const pace = contributionPace(data);
   const work = [
     ...workMetric("Commits", data.commitContributions, "Commit contributions GitHub attributed to this profile during the selected year."),
@@ -96,6 +99,10 @@ function storyChapters(data: WrappedData, previous: WrappedData | null | undefin
     description: work.length ? "Select a contribution type to see what GitHub counted." : "GitHub didn’t return a breakdown by type.",
     visual: work.length > 0 && <WorkPanel items={work}/>,
   }, {
+    id: "changes", label: "Code changes", palette: "paper",
+    title: "Your diff.", description: `Lines changed and pull requests authored by @${data.profile.username} in ${data.year}.`,
+    visual: <CodeChanges key={data.sourceWindow.through + data.visibility + data.profile.accountId} data={data}/>,
+  }, {
     id: "repos", label: "Repositories", palette: "ultramarine",
     title: "Your projects.",
     description: projects.length ? "Open a repository to see your contributions to that project."
@@ -116,6 +123,12 @@ function storyChapters(data: WrappedData, previous: WrappedData | null | undefin
     detail: comparison?.prior === 0 && comparison.total > 0 ? `Your ${data.year - 1} calendar had no contributions by ${dateLabel(comparison.priorCutoff)}.`
       : comparison?.percent ? `${formatPercent(Math.abs(comparison.percent))} ${comparison.percent > 0 ? "above" : "below"} last year’s count.` : undefined,
     visual: comparison && <ComparisonPanel comparison={comparison} year={data.year}/>,
+  }, {
+    id: "personality", label: "Developer personality", palette: "orchid",
+    title: personality.name, description: personality.evidence,
+    visual: <div className="personality-print" data-personality={personality.name} aria-hidden="true"><div className="fingerprint">
+      {Array.from({ length: 9 }, (_, i) => <i key={i} data-motion-item="" style={{ transform: `rotate(${i * 13}deg)` }}/>)}
+    </div><span>@{data.profile.username} · {data.year}</span></div>,
   }, {
     id: "friends", label: "Friend vs friend", palette: "obsidian",
     title: "Pick a rival.",

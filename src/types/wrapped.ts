@@ -57,3 +57,22 @@ export type WrappedData = {
   }>;
   completeness: { status: "complete" | "partial"; notes: string[] };
 };
+
+export type FeatureChange = { title: string; url: string; source: string };
+export type ChangeReport = {
+  linesAdded: Metric<number>;
+  linesRemoved: Metric<number>;
+  opened: Metric<number>;
+  merged: Metric<number>;
+  commitsRead: number;
+  repositoriesRead: number;
+  features: FeatureChange[];
+};
+
+export type HistoryTask = { repo: string; revision?: string; cursor?: string; retried?: boolean };
+export type ChangeBatch = ChangeReport & {
+  pending: HistoryTask[];
+  incomplete: boolean;
+  repositories: string[];
+  diffs: [string, number, number][];
+};

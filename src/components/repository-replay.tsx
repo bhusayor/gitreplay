@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { Metric, ProjectReplay, WrappedData } from "@/types/wrapped";
 import { dateLabel, format, formatPercent } from "./story-panels";
+import { CodeChanges } from "./change-report";
 import { Mark } from "./replay-art";
 
 function projectMetrics(project: ProjectReplay, data: WrappedData) {
   return [
     { label: "Commit contributions", local: project.commits, annual: data.commitContributions },
-    { label: "Pull requests opened", local: project.pullRequests, annual: data.pullRequestContributions },
+    { label: "PR contributions", local: project.pullRequests, annual: data.pullRequestContributions },
     { label: "Issues opened", local: project.issues, annual: data.issueContributions },
     { label: "Pull requests reviewed", local: project.reviewedPullRequests, annual: data.pullRequestReviewContributions },
   ];
@@ -43,7 +44,8 @@ export function ProjectPage({ project, data, onClose }: { project: ProjectReplay
         <a className="project-github-link" href={project.url} target="_blank" rel="noreferrer">Open on GitHub</a>
       </div>
       <div className="project-page-stats">
-        <h2>Contributions by type</h2>
+        <CodeChanges key={project.name} data={data} project={project.name}/>
+        <h2 className="project-contribution-heading">Contributions by type</h2>
         <dl className="project-metrics">
           {metrics.map(({ label, local, annual }) => {
             const share = annualShare(local, annual);

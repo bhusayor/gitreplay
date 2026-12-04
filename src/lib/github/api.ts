@@ -4,7 +4,7 @@ import { readServerConfig } from "@/config/server";
 import { createGitHubClient, type GitHubClient } from "./client";
 import { errorDetails, fail, type Failure, type Result } from "./errors";
 
-type Bucket = "lookup" | "wrapped" | "personal" | "connect";
+type Bucket = "lookup" | "wrapped" | "personal" | "connect" | "changes";
 const requests = new Map<Bucket, { until: number; count: number }>();
 let activeClient: { token: string | undefined; client: GitHubClient } | undefined;
 
@@ -15,7 +15,7 @@ export function admitRequest(bucket: Bucket): Failure | undefined {
     requests.set(bucket, { until: now + 60_000, count: 1 });
     return;
   }
-  const limit = { wrapped: 6, lookup: 15, connect: 15, personal: 12 }[bucket];
+  const limit = { wrapped: 6, lookup: 15, connect: 15, personal: 12, changes: 28 }[bucket];
   if (window.count >= limit) return fail("rate_limited", Math.ceil((window.until - now) / 1000));
   window.count++;
 }
@@ -48,8 +48,7 @@ export function resultResponse<T>(result: Result<T>) {
   }, { status, headers });
 }
 
-export async function readLookupBody(request: Request, signal: AbortSignal): Promise<unknown> {
-  const limit = 1024;
+export async function readJsonBody(request: Request, signal: AbortSignal, limit = 1024): Promise<unknown> {
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json"
     || Number(request.headers.get("content-length")) > limit || !request.body) return;
   const reader = request.body.getReader();

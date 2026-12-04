@@ -2,22 +2,32 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { gsap } from "gsap";
-import sample from "./cover-calendar.json";
-
-const start = Date.UTC(sample.year, 0, 1);
+const year = 2026;
+const start = Date.UTC(year, 0, 1);
 const offset = new Date(start).getUTCDay();
-const days = sample.counts.map((count, index) => {
-  const date = new Date(start + index * 86400000);
-  return { index, count, date: date.toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" }),
-    month: date.getUTCDate() === 1 ? date.toLocaleDateString("en", {month: "short", timeZone: "UTC"}) : null };
+const dayCount = (Date.UTC(year + 1, 0, 1) - start) / 86_400_000;
+const weeks = Math.ceil((offset + dayCount) / 7);
+const glyphs = [
+  ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+  ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+  ["01110", "10000", "10000", "11110", "10001", "10001", "01110"],
+];
+const lettering = glyphs[0].map((_, row) => [glyphs[0], glyphs[1], glyphs[0], glyphs[2]]
+  .map(glyph => glyph[row]).join("0"));
+const leftMargin = Math.floor((weeks - lettering[0].length * 2) / 2);
+const dateLabel = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" });
+const monthLabel = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+const days = Array.from({ length: dayCount }, (_, index) => {
+  const date = new Date(start + index * 86_400_000);
+  const week = Math.floor((offset + index) / 7);
+  const column = Math.floor((week - leftMargin) / 2);
+  return { index, week, label: dateLabel.format(date), month: date.getUTCDate() === 1 ? monthLabel.format(date) : null,
+    ink: lettering[date.getUTCDay()][column] === "1" };
 });
-const positive = sample.counts.filter(Boolean).sort((a, b) => a - b);
-const thresholds = [.25, .5, .75].map(q => positive[Math.floor(q * (positive.length - 1))]);
 
 export function CoverCalendar() {
-  const [selected, select] = useState(0);
+  const [selected, select] = useState<number | null>(null);
   const grid = useRef<HTMLDivElement>(null);
-  const day = days[selected];
 
   useEffect(() => {
     const media = gsap.matchMedia();
@@ -38,25 +48,17 @@ export function CoverCalendar() {
   }
 
   return <figure className="cover-calendar">
-    <figcaption><a href={`https://github.com/${sample.login}?tab=overview&from=${sample.year}-01-01&to=${sample.year}-12-31`}>@{sample.login}</a><span>{sample.year}</span></figcaption>
-    <div className="cover-year-grid" ref={grid} role="group" aria-label="Explore daily contributions">
-      {[0, 26].map(week => {
-        const from = Math.max(0, week * 7 - offset);
-        const part = days.slice(from, week === 0 ? 26 * 7 - offset : undefined);
-        return <div key={week} className="cover-semester">
-          <div className="cover-months" aria-hidden="true">{part.map(({ month, index }) => month && <span key={index}
-            style={{gridColumn: Math.floor((offset + index) / 7) - week + 1}}>{month}</span>)}</div>
-          <div className="cover-days">
-            {week === 0 && Array.from({length: offset}, (_, i) => <span key={i}/>)}
-            {part.map(({date, count, index}) => <button key={date} data-day={index} type="button" tabIndex={selected === index ? 0 : -1}
-              aria-label={`${date}, ${count} contributions`} aria-pressed={selected === index}
-              data-level={count ? 1 + thresholds.filter(t => count > t).length : 0}
-              onFocus={() => select(index)} onPointerEnter={event => { if (event.pointerType === "mouse") select(index); }}
-              onClick={() => select(index)} onKeyDown={event => move(event, index)}/>)}
-          </div>
-        </div>;
-      })}
+    <div className="cover-year-grid" ref={grid} role="group" aria-label="Explore the 2026 calendar">
+      <div className="cover-months" aria-hidden="true">{days.map(({ month, week }) => month &&
+        <span key={month} style={{ gridColumn: week + 1 }}>{month}</span>)}</div>
+      <div className="cover-days">
+        {Array.from({ length: offset }, (_, index) => <span key={index}/>)}
+        {days.map(({ index, label, ink }) => <button key={label} type="button" data-day={index} data-ink={ink}
+          tabIndex={(selected ?? 0) === index ? 0 : -1} aria-label={`${label}, ${year}`} aria-pressed={selected === index}
+          onFocus={() => select(index)} onPointerEnter={event => { if (event.pointerType === "mouse") select(index); }}
+          onClick={() => select(index)} onKeyDown={event => move(event, index)}/>)}
+      </div>
     </div>
-    <p className="cover-readout"><span>{day.date}</span><strong>{day.count} {day.count === 1 ? "contribution" : "contributions"}</strong></p>
+    <figcaption><strong>{year}</strong><span className="cover-readout">{selected !== null && days[selected].label}</span></figcaption>
   </figure>;
 }

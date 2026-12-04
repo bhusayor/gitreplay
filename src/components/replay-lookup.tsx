@@ -112,7 +112,7 @@ export function ReplayLookup({ currentYear, initialYear, initialUsername, loadin
           <div className="lookup-wrap">
             <div className="lookup-field" data-resolved={Boolean(profile)} data-error={Boolean(error)}>
               {profile ? <Avatar url={profile.avatarUrl} username={profile.username}/> : <Mark className="input-mark"/>}
-              <input id="account" name="account" placeholder="e.g. octocat" autoComplete="off" spellCheck={false}
+              <input id="account" name="account" placeholder="Username or public email" autoComplete="off" spellCheck={false}
                 autoCapitalize="none" maxLength={254} value={input} disabled={loading}
                 aria-invalid={Boolean(error)} aria-describedby="lookup-status"
                 onChange={(event) => {
@@ -139,7 +139,7 @@ export function ReplayLookup({ currentYear, initialYear, initialUsername, loadin
           </div>
           <button className="reveal-button" type="submit" disabled={(!checking && !profile) || loading}>
             {loading && <span className="spinner" aria-hidden="true"/>}
-            {loading ? "Loading your replay…" : "View replay"}
+            {loading ? "Loading wrap…" : "View wrap"}
           </button>
           {loadError && <p role="alert" className="load-error">{loadError}</p>}
         </form>

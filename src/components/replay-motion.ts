@@ -4,7 +4,7 @@ import { useEffect, type RefObject } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
-export type ChapterMotion = "opening" | "overview" | "calendar" | "streak" | "rhythm" | "pace" | "work" | "repos" | "languages" | "change" | "friends" | "recap";
+export type ChapterMotion = "opening" | "overview" | "calendar" | "streak" | "rhythm" | "pace" | "work" | "repos" | "languages" | "change" | "changes" | "personality" | "friends" | "recap";
 
 export function useChapterMotion(ref: RefObject<HTMLElement | null>, motion: ChapterMotion) {
   useEffect(() => {
@@ -76,6 +76,12 @@ export function useChapterMotion(ref: RefObject<HTMLElement | null>, motion: Cha
         case "change":
           enter.from(visual, { opacity: 0 }, .13)
             .from(items, { x: (i) => i % 2 === 0 ? -64 : 64, opacity: 0, stagger: .16, ease: "expo.out" }, .2);
+          break;
+        case "changes":
+          enter.from(visual, { clipPath: "inset(0 0 100% 0)", ease: "power3.out" }, .12);
+          break;
+        case "personality":
+          enter.from(items, { rotation: 0, scale: .78, opacity: 0, stagger: .055, ease: "back.out(1.3)" }, .1);
           break;
         case "friends":
           enter.from(visual, { clipPath: "inset(50% 0)", scale: .98, ease: "power4.out" }, .1);

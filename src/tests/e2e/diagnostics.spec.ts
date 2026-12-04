@@ -3,10 +3,20 @@ import { fullReplayFixture, replayFixture, replayProfile } from "../fixtures/rep
 
 async function openChapter(page: Page, label: string) {
   const scene = page.locator("[data-chapter]").filter({ has: page.locator(".chapter-kicker", { hasText: label }) });
-  await scene.scrollIntoViewIfNeeded();
+  await scene.locator(".chapter-kicker").scrollIntoViewIfNeeded();
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.route("**/api/github/changes", route => {
+    const project = route.request().postDataJSON().project;
+    const count = (value: number) => ({ value, status: "complete", provenance: "derived" });
+    return route.fulfill({ json: {
+      linesAdded: count(project ? 31 : 131), linesRemoved: count(8), opened: count(2), merged: count(1),
+      pending: [], incomplete: false, repositories: [project ?? "fixture-dev/git-lab"], diffs: [["fixture-oid",project ? 31 : 131,8]],
+      repositoriesRead: 1, commitsRead: 1, features: project ? [{ title: "Keyboard navigation",
+        url: "https://github.com/fixture-dev/git-lab/pull/5", source: "PR #5" }] : [],
+    } });
+  });
   await page.route("https://avatars.githubusercontent.com/**", (route) => route.fulfill({
     contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="green"/></svg>',
   }));
@@ -38,7 +48,7 @@ test("inline lookup opens a vertical interactive story on mobile", async ({ page
   await expect(page.getByRole("heading", { name: "Confirm an account" })).toHaveCount(0);
   await page.getByRole("button", { name: /^Year / }).press("ArrowDown");
   await page.getByRole("button", { name: "2024", exact: true }).click();
-  await page.getByRole("button", { name: "View replay" }).click();
+  await page.getByRole("button", { name: "View wrap" }).click();
   await expect(page.getByRole("heading", { name: "3 active days." })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sound on" })).toBeVisible();
   await page.getByRole("button", { name: "Sound on" }).click();
@@ -74,12 +84,18 @@ test("inline lookup opens a vertical interactive story on mobile", async ({ page
   await expect(page.locator("#chapter-calendar .panel-result")).toHaveText("Feb 292 contributions");
   await page.screenshot({ path: testInfo.outputPath("mobile-calendar.png") });
   await expect(page.getByRole("button", { name: "Chapters" })).toHaveCount(0);
-  await expect(page.locator("[data-chapter]")).toHaveCount(12);
+  await expect(page.locator("[data-chapter]")).toHaveCount(14);
+  await openChapter(page, "Code changes");
+  await expect(page.locator("#chapter-changes .diff-figures")).toContainText("+131");
+  await openChapter(page, "Developer personality");
+  await expect(page.locator("#chapter-personality h2")).toHaveText("The Tinkerer");
   await openChapter(page, "Repositories");
   const projectRow = page.getByRole("button", { name: /fixture-dev\/git-lab/ });
   await projectRow.click();
   const projectHeading = page.getByRole("heading", { name: "git-lab", level: 1 });
   await expect(projectHeading).toBeFocused();
+  await expect(page.locator(".project-page .diff-figures")).toContainText("+31");
+  await expect(page.getByRole("link", {name: /Keyboard navigation/})).toHaveAttribute("href", /pull\/5$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("mobile-project.png") });
   await page.getByRole("button", { name: /Back to replay/ }).click();
@@ -192,7 +208,7 @@ test("an empty account shows a truthful opening and recap", async ({ page }) => 
   await page.goto("/?user=fixture-dev&year=2024");
   await expect(page.locator("#chapter-opening h1")).toHaveText("0 active days.");
   await expect(page.locator(".pass-date")).toContainText("No recorded activity");
-  await expect(page.locator("[data-chapter]")).toHaveCount(12);
+  await expect(page.locator("[data-chapter]")).toHaveCount(14);
   await expect(page.getByText("Pace needs at least one active day.")).toBeVisible();
 });
 
@@ -200,7 +216,7 @@ test("invalid input is announced inline without sending a lookup", async ({ page
   await page.goto("/");
   await page.getByLabel("GitHub username or public email").fill("invalid/login");
   await expect(page.getByRole("status")).toContainText("Enter a GitHub username or a public email address.");
-  await expect(page.getByRole("button", { name: "View replay" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "View wrap" })).toBeDisabled();
 });
 
 test("only ambiguous public emails show account choices", async ({ page }) => {
@@ -214,10 +230,10 @@ test("only ambiguous public emails show account choices", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("GitHub username or public email").fill("owner@example.test");
   await expect(page.getByRole("status")).toHaveText("Choose an account below.");
-  await expect(page.getByRole("button", { name: "View replay" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "View wrap" })).toBeDisabled();
   await page.getByRole("button", { name: /fixture-second/ }).click();
   await expect(page.getByRole("status")).toHaveText("Found @fixture-second");
-  await expect(page.getByRole("button", { name: "View replay" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "View wrap" })).toBeEnabled();
 });
 
 
@@ -226,7 +242,12 @@ test("early submit opens the resolved account and the cover supports keyboard ex
   await page.route("**/api/github/lookup", route => route.fulfill({ json: { partial: false, candidates: [replayProfile] } }));
   await page.route("**/api/wrapped/fixture-dev?year=*", route => route.fulfill({ json: fullReplayFixture() }));
   await page.goto("/");
-  const firstDay = page.locator(".cover-days button").first();
+  const cover = page.locator(".cover-calendar");
+  await expect(cover.locator("figcaption")).toHaveText("2026");
+  await expect(cover.getByRole("link")).toHaveCount(0);
+  await expect(cover.getByRole("button")).toHaveCount(365);
+  await expect(cover.getByRole("button").last()).toHaveAccessibleName("Dec 31, 2026");
+  const firstDay = cover.getByRole("button", { name: "Jan 1, 2026", exact: true });
   await firstDay.focus();
   await firstDay.press("ArrowRight");
   await expect(page.locator(".cover-readout")).toContainText("Jan 8");

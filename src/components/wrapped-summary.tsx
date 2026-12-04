@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Heatmap, Mark, replayPlay, replayRing } from "./replay-art";
 import type { WrappedData } from "@/types/wrapped";
+import { developerPersonality } from "@/lib/analytics/personality";
 import { publicSharePath } from "@/lib/replay-url";
 
 const number = new Intl.NumberFormat("en");
@@ -56,6 +57,9 @@ async function downloadCard(data: WrappedData) {
   ctx.fillStyle = "#ffffff";
   ctx.font = '400 88px "Instrument Serif", Georgia, serif';
   ctx.fillText(`@${data.profile.username}`, 56, 179, 1088);
+  ctx.font = "500 32px system-ui";
+  ctx.fillStyle = "#b8f5ab";
+  ctx.fillText(developerPersonality(data).name, 56, 230, 1088);
   ctx.fillStyle = "#507a59";
   ctx.fillRect(56, 258, 1088, 1);
   cardStats(data).forEach(({ label, value }, i) => {
@@ -140,6 +144,7 @@ export function ReplayCard({ data }: { data: WrappedData }) {
   return <div className="summary-card">
     <div className="summary-top"><span><Mark/> GitReplay</span><span>{data.year}</span></div>
     <p className="summary-user">@{data.profile.username}</p>
+    <p className="summary-personality">{developerPersonality(data).name}</p>
     <dl className="summary-stats">{cardStats(data).map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     {data.dailyContributions.value && <Heatmap days={data.dailyContributions.value} cutoff={data.dataCutoffDate}/>}
     <p className="summary-cutoff">{data.visibility === "personal" ? "Authorized GitHub activity" : "Public GitHub activity"}

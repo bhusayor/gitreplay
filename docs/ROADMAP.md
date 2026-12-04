@@ -80,7 +80,7 @@ Build the full-screen story player, navigation, progress, loading/recovery state
 
 ## Phase 5: Developer personality and Code DNA
 
-**Status:** Outside the scroll-driven replay. The current story highlights observed activity patterns.
+**Status:** Developer personality v1 is implemented in the story, recap and PNG. Code DNA remains open.
 
 Define versioned deterministic scoring, minimum-data thresholds, ties, explanations, and visual compositions for developer personality and Code DNA. Add fixture-based regression tests to make every outcome explainable.
 

@@ -66,3 +66,7 @@ Before unrestricted public launch, add shared caching and distributed rate limit
 ## Tests
 
 Vitest covers validation, UTC calendar calculations, terrain geometry, cache expiration, error mapping, and route behavior through mocked GitHub transport. Playwright checks native scrolling, data controls, public friend comparisons, playback, share links, and PNG export. Its story tests intercept lookup and Wrapped responses. The README describes the separate live smoke test with a scope-free token.
+
+## On-demand change reports
+
+The code-changes scene requests history when it approaches the viewport. A project view requests its own report when opened. The server verifies account identity and visibility, runs bounded GitHub GraphQL history batches, and returns revision-pinned cursors. The browser retains the in-memory queue and deduplicates diff records by commit SHA. A failed continuation can resume from its last successful batch. Public share links only load the public annual report.

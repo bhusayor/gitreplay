@@ -9,6 +9,13 @@ This log records completed work and verified checks. Planned work belongs in `RO
 - **Live verification** — Public annual retrieval, public-email lookup, and the public share page passed. Private OAuth still needs app credentials for a live authorization test.
 - **Repository status at inspection:** Workspace was empty and was not initialized as a Git repository
 
+## 2026-12-04 — Wrap opener and comparisons
+
+- Added the View wrap button and a date card for first and peak activity. The monthly view prints counts by month and the selected month’s share of the total.
+- Rebuilt year-over-year comparisons around absolute change, active days, contributions per active day, and paired monthly values through matched cutoffs.
+- Added friend matchups using complete public calendars through the same completed UTC day, including for visitors in a personal session.
+- Added bidirectional scroll transitions and checked the mobile opener and year comparison using the public account from the design feedback. Lint, type checking, the production build, 66 unit tests and ten browser tests passed.
+
 ## 2026-12-04 — Annual totals and streaks
 
 - Moved the lookup beside the calendar and split the year into two bands. Narrow screens show the form first.
@@ -135,3 +142,14 @@ This log records completed work and verified checks. Planned work belongs in `RO
 - Verify current GitHub public-email search behavior using official documentation and integration tests.
 - Verify GraphQL contribution fields, public visibility semantics, query cost, and pagination strategy.
 - Decide the minimal initial cache adapter and route-handler boundary.
+
+## 2026-12-04 — Code changes, repository features and developer personalities
+
+- Added on-demand account and project reports for authored default-branch diff additions and deletions, plus separately dated opened and merged PRs. History resumes across requests and deduplicates shared commits.
+- Project reports link feature-marked commits and merged PRs. Developer personality v1 uses verified annual activity in the story, recap, shared card, and PNG, including outcomes for empty or incomplete years.
+- Live public checks completed the current-year account scan across 18 repositories and exercised a historical project with different opened and merged PR counts. Validated the operations against GitHub’s published schema.
+- Verification passed lint, strict TypeScript, 81 unit and integration tests, 10 Playwright tests, and the production build.
+
+## Homepage calendar for 2026
+
+Replaced the example profile’s saved contribution counts with a January–December 2026 calendar. The green date cells spell the year. A caption below the chart shows 2026 and the date selected by touch, pointer, or keyboard.
