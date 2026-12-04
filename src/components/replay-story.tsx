@@ -2,16 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { activityRhythm, completedCalendarDays, compareYears, contributionPace } from "@/lib/analytics/replay-story";
-import { MIN_YEAR } from "@/lib/analytics/calendar";
 import type { Metric, ProjectReplay, WrappedData } from "@/types/wrapped";
 import { Avatar, Mark } from "./replay-art";
-import { requestJson } from "./replay-lookup";
 import { StreakReport } from "./streak-report";
 import { WrappedSummary } from "./wrapped-summary";
 import { ReplayPass } from "./replay-cover-pass";
 import { FriendMatch } from "./friend-match";
 import { useChapterMotion, type ChapterMotion } from "./replay-motion";
-import { replayEndpoint } from "@/lib/replay-url";
+import type { ReportReader } from "@/lib/replay-reports";
 import { ActivityPanel, ComparisonPanel, LanguagesPanel, MonthlyPanel, PacePanel, RhythmPanel, WorkPanel, dateLabel, format, formatPercent } from "./story-panels";
 import { developerPersonality } from "@/lib/analytics/personality";
 import { CodeChanges } from "./change-report";
@@ -31,7 +29,7 @@ function workMetric(label: string, value: Metric<number>, definition: string) {
   return value.status === "unavailable" ? [] : [{ label, value: value.value, status: value.status, definition }];
 }
 
-function storyChapters(data: WrappedData, previous: WrappedData | null | undefined): Chapter[] {
+function storyChapters(data: WrappedData, previous: WrappedData | null, accountReport: ReportReader): Chapter[] {
   const days = data.dailyContributions.value ?? [];
   const months = data.monthlyContributions.value ?? [];
   const total = data.totalVisibleContributions.value;
@@ -101,7 +99,7 @@ function storyChapters(data: WrappedData, previous: WrappedData | null | undefin
   }, {
     id: "changes", label: "Code changes", palette: "paper",
     title: "Your diff.", description: `Lines changed and pull requests authored by @${data.profile.username} in ${data.year}.`,
-    visual: <CodeChanges key={data.sourceWindow.through + data.visibility + data.profile.accountId} data={data}/>,
+    visual: <CodeChanges reader={accountReport}/>,
   }, {
     id: "repos", label: "Repositories", palette: "ultramarine",
     title: "Your projects.",
@@ -119,7 +117,7 @@ function storyChapters(data: WrappedData, previous: WrappedData | null | undefin
     id: "change", label: "Year over year", palette: "paper",
     title: comparison ? comparison.total === comparison.prior ? "Level with last year." : `${format(Math.abs(comparison.total - comparison.prior))} ${comparison.total > comparison.prior ? "more" : "fewer"}.` : "Year over year.",
     description: comparison ? `Contributions in ${data.year} compared with the same period in ${data.year - 1}.`
-      : previous === undefined && data.year > MIN_YEAR ? "Loading last year’s activity…" : "A comparison needs a complete calendar for both periods.",
+      : "A comparison needs a complete calendar for both periods.",
     detail: comparison?.prior === 0 && comparison.total > 0 ? `Your ${data.year - 1} calendar had no contributions by ${dateLabel(comparison.priorCutoff)}.`
       : comparison?.percent ? `${formatPercent(Math.abs(comparison.percent))} ${comparison.percent > 0 ? "above" : "below"} last year’s count.` : undefined,
     visual: comparison && <ComparisonPanel comparison={comparison} year={data.year}/>,
@@ -168,11 +166,10 @@ function ChapterSection({ chapter, onClose, children }: { chapter: Chapter; onCl
   </section>;
 }
 
-export function ReplayStory({ data, soundOn, onToggleSound, onClose }: {
-  data: WrappedData; soundOn: boolean; onToggleSound: () => void; onClose: () => void;
+export function ReplayStory({ data, previous, getReport, soundOn, onToggleSound, onClose }: {
+  data: WrappedData; previous: WrappedData | null; getReport: (project?: string) => ReportReader; soundOn: boolean; onToggleSound: () => void; onClose: () => void;
 }) {
   const [active, setActive] = useState("opening");
-  const [previous, setPrevious] = useState<WrappedData | null>();
   const [project, setProject] = useState<ProjectReplay | null>(null);
   const root = useRef<HTMLElement>(null);
   const deck = useRef<HTMLDivElement>(null);
@@ -184,7 +181,7 @@ export function ReplayStory({ data, soundOn, onToggleSound, onClose }: {
     window.history.pushState(null, "", "#project-replay");
     setProject(nextProject);
   }, []);
-  const chapters = useMemo(() => storyChapters(data, previous), [data, previous]);
+  const chapters = useMemo(() => storyChapters(data, previous, getReport()), [data, previous, getReport]);
   const hasProjects = !!data.repositoryBreakdown?.value?.length;
   const index = Math.max(0, chapters.findIndex(({ id }) => id === active));
 
@@ -210,16 +207,6 @@ export function ReplayStory({ data, soundOn, onToggleSound, onClose }: {
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
   }
-
-  useEffect(() => {
-    if (data.year <= MIN_YEAR) return;
-    const controller = new AbortController();
-    const path = replayEndpoint(data.profile.username, data.year - 1, data.visibility);
-    void requestJson<WrappedData>(path, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(24_000)]) })
-      .then((result) => { if (!controller.signal.aborted) setPrevious(result); })
-      .catch(() => { if (!controller.signal.aborted) setPrevious(null); });
-    return () => controller.abort();
-  }, [data.profile.username, data.visibility, data.year]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -291,6 +278,6 @@ export function ReplayStory({ data, soundOn, onToggleSound, onClose }: {
         {chapter.id === "repos" && hasProjects ? <RepositoriesPanel data={data} onProject={openProject}/> : undefined}
       </ChapterSection>)}
     </div>
-    {project && <ProjectPage project={project} data={data} onClose={() => window.history.back()}/>}
+    {project && <ProjectPage project={project} reader={getReport(project.name)} data={data} onClose={() => window.history.back()}/>}
   </main>;
 }

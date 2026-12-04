@@ -1,11 +1,12 @@
-import type { ChangeBatch, ChangeReport, FeatureChange, HistoryTask } from "@/types/wrapped";
+import type { ChangeBatch, ChangeReport, HistoryTask } from "@/types/wrapped";
 import { metric, unavailable } from "./annual";
+import { projectHighlights } from "./project-highlights";
 
 // A commit can appear in several repositories and on either side of a resumed page.
 export function changeTotals() {
   const oids = new Set<string>();
   const repos = new Set<string>();
-  const features = new Map<string, FeatureChange>();
+  const highlights = projectHighlights();
   let added = 0, removed = 0, incomplete = false;
   let first: Pick<ChangeReport, "opened" | "merged"> | undefined;
   let pending: HistoryTask[] | undefined;
@@ -22,14 +23,11 @@ export function changeTotals() {
         removed += minus;
       }
       for (const repo of batch.repositories) repos.add(repo.toLowerCase());
-      for (const feature of batch.features) {
-        const key = feature.title.replace(/\s*\(#\d+\)$/, "").trim().toLowerCase();
-        if (features.size < 12 && !features.has(key)) features.set(key, feature);
-      }
+      for (const feature of batch.features) highlights.add(feature);
       const partial = incomplete || pending.length > 0;
       const lines = (n: number) => partial && !repos.size ? unavailable<number>() : metric(n, "derived", partial);
       return { ...first, linesAdded: lines(added), linesRemoved: lines(removed), repositoriesRead: repos.size,
-        commitsRead: oids.size, features: [...features.values()] };
+        commitsRead: oids.size, features: highlights.values() };
     },
   };
 }

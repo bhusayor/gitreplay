@@ -1,6 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fullReplayFixture, replayFixture, replayProfile } from "../fixtures/replay";
 
+const featureDescription = [
+  "Move through the editor with the arrow keys.",
+  "Use the arrow keys to move between changes. ".repeat(7).trim(),
+  "Press Enter to open the selected change.",
+].join("\n\n");
+
 async function openChapter(page: Page, label: string) {
   const scene = page.locator("[data-chapter]").filter({ has: page.locator(".chapter-kicker", { hasText: label }) });
   await scene.locator(".chapter-kicker").scrollIntoViewIfNeeded();
@@ -13,8 +19,11 @@ test.beforeEach(async ({ page }) => {
     return route.fulfill({ json: {
       linesAdded: count(project ? 31 : 131), linesRemoved: count(8), opened: count(2), merged: count(1),
       pending: [], incomplete: false, repositories: [project ?? "fixture-dev/git-lab"], diffs: [["fixture-oid",project ? 31 : 131,8]],
-      repositoriesRead: 1, commitsRead: 1, features: project ? [{ title: "Keyboard navigation",
-        url: "https://github.com/fixture-dev/git-lab/pull/5", source: "PR #5" }] : [],
+      repositoriesRead: 1, commitsRead: 1, features: project ? [
+        { title: "Keyboard navigation", description: featureDescription },
+        { title: "Side-by-side diffs", description: "Compare two revisions in a split editor and jump straight to changed lines." },
+        { title: "Saved editor layout", description: "Return to the same pane sizes when you reopen a workspace." },
+      ] : [],
     } });
   });
   await page.route("https://avatars.githubusercontent.com/**", (route) => route.fulfill({
@@ -48,11 +57,36 @@ test("inline lookup opens a vertical interactive story on mobile", async ({ page
   await expect(page.getByRole("heading", { name: "Confirm an account" })).toHaveCount(0);
   await page.getByRole("button", { name: /^Year / }).press("ArrowDown");
   await page.getByRole("button", { name: "2024", exact: true }).click();
+  let releaseReports: () => void = () => {};
+  const reportsReady = new Promise<void>(resolve => { releaseReports = resolve; });
+  const requests: (string | undefined)[] = [];
+  await page.route("**/api/github/changes", async route => {
+    requests.push(route.request().postDataJSON().project);
+    await reportsReady;
+    await route.fallback();
+  });
   await page.getByRole("button", { name: "View wrap" }).click();
+  await expect(page.getByRole("heading", { name: "Wrapping 2024" })).toBeVisible();
+  const loading = page.getByRole("list", { name: "Wrap progress" });
+  await expect(loading.getByText("Contribution calendar")).toBeVisible();
+  await expect(loading.getByText("Ready", { exact: true }).first()).toBeVisible();
+  await expect(loading.getByText("Code changes")).toBeVisible();
+  await expect(page.getByText("Calendar ready. Putting the rest together.")).toBeVisible();
+  await page.getByRole("button", { name: "Remix pixels" }).click();
+  await expect(page.getByText("Lightning bolt", { exact: true })).toBeVisible();
+  await expect.poll(() => requests.includes("fixture-dev/git-lab")).toBe(true);
+  await expect(page.getByRole("heading", { name: "3 active days." })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("mobile-loading.png") });
+  await page.getByRole("button", { name: "Open wrap now" }).click();
   await expect(page.getByRole("heading", { name: "3 active days." })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sound on" })).toBeVisible();
-  await page.getByRole("button", { name: "Sound on" }).click();
-  await expect(page.getByRole("button", { name: "Sound off" })).toBeVisible();
+  releaseReports();
+  const sound = page.getByRole("button", { name: "Sound off" });
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
+  await sound.click();
+  const playing = page.getByRole("button", { name: "Sound on" });
+  await expect(playing).toHaveAttribute("aria-pressed", "true");
+  await playing.click();
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
   expect(await page.evaluate(() => {
     const logo = document.querySelector(".replay-top .wordmark");
     const sound = document.querySelector(".replay-tools .sound-button");
@@ -95,7 +129,19 @@ test("inline lookup opens a vertical interactive story on mobile", async ({ page
   const projectHeading = page.getByRole("heading", { name: "git-lab", level: 1 });
   await expect(projectHeading).toBeFocused();
   await expect(page.locator(".project-page .diff-figures")).toContainText("+31");
-  await expect(page.getByRole("link", {name: /Keyboard navigation/})).toHaveAttribute("href", /pull\/5$/);
+  const features = page.locator(".feature-log");
+  await expect(features.getByRole("heading", { name: "What you shipped" })).toBeVisible();
+  const featureHeading = features.getByRole("heading", { name: "Keyboard navigation" });
+  await featureHeading.scrollIntoViewIfNeeded();
+  await expect(featureHeading).toBeInViewport();
+  const cards = features.locator("li");
+  expect((await cards.nth(0).boundingBox())?.y).toBeLessThan((await cards.nth(1).boundingBox())?.y ?? 0);
+  const description = cards.first().locator(".feature-description");
+  expect(await description.textContent()).toBe(featureDescription);
+  await expect(description).toHaveCSS("white-space", "pre-wrap");
+  await expect(description).toHaveCSS("overflow", "visible");
+  await expect(features.getByRole("link")).toHaveCount(0);
+  expect(requests.filter(project => project === "fixture-dev/git-lab")).toHaveLength(1);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("mobile-project.png") });
   await page.getByRole("button", { name: /Back to replay/ }).click();
@@ -142,7 +188,19 @@ test("desktop replay supports scroll motion, year comparisons and a public frien
   const report = page.getByRole("region", { name: "issue-desk" });
   await expect(report).toBeVisible();
   await expect(report.getByText("100% of your annual count")).toHaveCount(2);
+  const cards = report.locator(".project-feature-grid li");
+  await expect(cards).toHaveCount(3);
+  const title = await report.getByRole("heading", { name: "issue-desk" }).boundingBox();
+  const firstCard = await cards.nth(0).boundingBox();
+  const secondCard = await cards.nth(1).boundingBox();
+  const stats = await report.getByRole("heading", { name: "Code changes" }).boundingBox();
+  const contributionStats = await report.getByRole("heading", { name: "Contributions by type" }).boundingBox();
+  expect(title && firstCard && secondCard && stats && contributionStats && title.y < stats.y
+    && firstCard.x < secondCard.x && Math.abs(firstCard.y - secondCard.y) < 12
+    && stats.y < firstCard.y && contributionStats.y < firstCard.y).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("desktop-project.png"), animations: "disabled" });
+  await report.getByRole("heading", { name: "What you shipped" }).evaluate(heading => heading.scrollIntoView({ block: "start" }));
+  await page.screenshot({ path: testInfo.outputPath("desktop-features.png"), animations: "disabled" });
   await page.keyboard.press("Escape");
   await expect(report).not.toBeVisible();
   await expect(project).toBeFocused();

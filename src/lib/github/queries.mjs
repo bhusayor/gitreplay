@@ -62,7 +62,7 @@ export const changeScopeQuery = `query ChangeScope(
   merged: search(query: $merged, type: ISSUE, first: $featureSample) @include(if: $totals) {
     issueCount
     nodes { ... on PullRequest {
-      number title url repository { nameWithOwner visibility }
+      title body repository { nameWithOwner visibility }
       labels(first: 30) { nodes { name } }
     } }
   }
@@ -70,14 +70,14 @@ export const changeScopeQuery = `query ChangeScope(
 
 export const changeHistoryQuery = `query ChangeHistory(
   $owner: String!, $name: String!, $author: ID!, $from: GitTimestamp!, $through: GitTimestamp!,
-  $revision: String!, $cursor: String
+  $revision: String!, $cursor: String, $featureDetails: Boolean!
 ) {
   repository(owner: $owner, name: $name) {
     nameWithOwner visibility isEmpty
     object(expression: $revision) { ... on Commit {
       oid history(first: 100, after: $cursor, author: {id: $author}, since: $from, until: $through) {
         pageInfo { hasNextPage endCursor }
-        nodes { oid committedDate additions deletions messageHeadline parents(first: 1) { totalCount } }
+        nodes { oid committedDate additions deletions messageHeadline @include(if: $featureDetails) messageBody @include(if: $featureDetails) parents(first: 1) { totalCount } }
       }
     } }
   }

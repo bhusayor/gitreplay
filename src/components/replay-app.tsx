@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ReplayLookup, requestJson } from "./replay-lookup";
+import { ReplayLookup } from "./replay-lookup";
+import { requestJson } from "@/lib/request-json";
 import { ReplayStory } from "./replay-story";
 import { createReplaySound } from "@/lib/replay-sound";
 import { replayEndpoint } from "@/lib/replay-url";
+import { MIN_YEAR } from "@/lib/analytics/calendar";
+import { replayReports } from "@/lib/replay-reports";
+import { WrapLoading, type PreparationProgress, type PreparationStatus, type PreparationStep } from "./wrap-loading";
 import type { PublicProfile, WrappedData } from "@/types/wrapped";
 
 function fetchWrapped(username: string, year: number, controller: AbortController, visibility: "public" | "personal" = "public") {
@@ -17,16 +21,57 @@ function readError(failure: unknown) {
   return failure instanceof Error && failure.name === "Error" ? failure.message : "The replay could not be loaded. Try again.";
 }
 
+type PreparedReplay = { data: WrappedData; getReport: ReturnType<typeof replayReports> };
+type LoadingWrap = { year: number; username?: string; progress?: PreparationProgress };
+
+function prepareReplay(data: WrappedData, controller: AbortController,
+  onProgress: (step: PreparationStep, status: PreparationStatus) => void,
+  onPrevious: (previous: WrappedData) => void,
+) {
+  const getReport = replayReports(data, controller.signal);
+  const account = getReport();
+  const accountReport = account.load().then(() => {
+    onProgress("changes", account.snapshot().report ? "ready" : "unavailable");
+  });
+  const projects = data.repositoryBreakdown?.value?.slice(0, 2) ?? [];
+  const projectReports = (async () => {
+    let ready = false;
+    for (const project of projects) {
+      if (controller.signal.aborted) return;
+      const reader = getReport(project.name);
+      await reader.load();
+      if (reader.snapshot().report) ready = true;
+    }
+    onProgress("projects", projects.length ? (ready ? "ready" : "unavailable") : "skipped");
+  })();
+  const comparison = data.year > MIN_YEAR ? fetchWrapped(data.profile.username, data.year - 1, controller, data.visibility)
+    .then(result => {
+      if (result.visibility !== data.visibility || result.profile.accountId !== data.profile.accountId) {
+        onProgress("comparison", "unavailable");
+        return;
+      }
+      if (controller.signal.aborted) return;
+      onPrevious(result);
+      onProgress("comparison", "ready");
+    }).catch(() => onProgress("comparison", "unavailable")) : Promise.resolve();
+  return { data, getReport, ready: Promise.all([accountReport, projectReports, comparison]) };
+}
+
 export function ReplayApp({ currentYear, shared, personalYear, connectionError, connectEnabled }: {
   currentYear: number; shared?: { username: string; year: number }; personalYear?: number;
   connectionError: boolean; connectEnabled: boolean;
 }) {
-  const [data, setData] = useState<WrappedData>();
-  const [loading, setLoading] = useState(Boolean(shared || personalYear));
+  const [wrap, setWrap] = useState<PreparedReplay>();
+  const [previous, setPrevious] = useState<WrappedData | null>(null);
+  const [loading, setLoading] = useState<LoadingWrap | null>(() => {
+    const year = personalYear ?? shared?.year;
+    return year ? { year, username: shared?.username } : null;
+  });
   const [error, setError] = useState(connectionError ? "GitHub connection could not be verified. Try again." : "");
   const [soundOn, setSoundOn] = useState(false);
   const [closed, setClosed] = useState(false);
   const request = useRef<AbortController>(null);
+  const openWhileLoading = useRef<() => void>(null);
   const audio = useRef<ReturnType<typeof createReplaySound>>(null);
   const sharedUsername = shared?.username;
   const sharedYear = shared?.year;
@@ -40,26 +85,63 @@ export function ReplayApp({ currentYear, shared, personalYear, connectionError, 
     }
   }
 
+  async function load(username: string, year: number, controller: AbortController, visibility: WrappedData["visibility"], accountId?: number) {
+    try {
+      const result = await fetchWrapped(username, year, controller, visibility);
+      if (controller.signal.aborted) return;
+      if (result.visibility !== visibility || (accountId !== undefined && result.profile.accountId !== accountId)) {
+        throw new Error("This GitHub profile could not be verified. Try looking it up again.");
+      }
+      setPrevious(null);
+      setLoading({ year, username: result.profile.username, progress: {
+        changes: "reading",
+        projects: result.repositoryBreakdown?.value?.length ? "reading" : "skipped",
+        comparison: year > MIN_YEAR ? "reading" : "skipped",
+      } });
+      const { ready, ...prepared } = prepareReplay(result, controller, (step, status) => {
+        if (controller.signal.aborted) return;
+        setLoading(current => current?.progress && current.progress[step] !== status
+          ? { ...current, progress: { ...current.progress, [step]: status } } : current);
+      }, setPrevious);
+
+      // Opening early leaves these same readers running.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let unblock: () => void = () => {};
+      const release = new Promise<void>(resolve => {
+        unblock = resolve;
+        timer = setTimeout(resolve, 15_000);
+      });
+      openWhileLoading.current = unblock;
+      controller.signal.addEventListener("abort", unblock, { once: true });
+      try {
+        await Promise.race([ready, release]);
+        if (!controller.signal.aborted) setWrap(prepared);
+      } finally {
+        controller.signal.removeEventListener("abort", unblock);
+        clearTimeout(timer);
+        if (openWhileLoading.current === unblock) openWhileLoading.current = null;
+      }
+    } catch (failure) {
+      if (!controller.signal.aborted) setError(readError(failure));
+    } finally {
+      if (!controller.signal.aborted) setLoading(null);
+    }
+  }
+
   useEffect(() => {
     const year = personalYear ?? sharedYear;
     if (!year || (!personalYear && !sharedUsername)) return;
     const controller = new AbortController();
-    const visibility = personalYear ? "personal" : "public";
-    void fetchWrapped(sharedUsername ?? "", year, controller, visibility).then((result) => {
-      if (controller.signal.aborted) return;
-      if (result.visibility !== visibility) throw new Error("This replay could not be verified for the selected access.");
-      setData(result);
-    }).catch((failure) => {
-      if (!controller.signal.aborted) setError(readError(failure));
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false);
+    request.current = controller;
+    void Promise.resolve().then(() => {
+      if (!controller.signal.aborted) return load(sharedUsername ?? "", year, controller, personalYear ? "personal" : "public");
     });
     return () => controller.abort();
   }, [personalYear, sharedUsername, sharedYear]);
 
   useEffect(() => {
-    audio.current?.setAudible(soundOn && Boolean(data));
-  }, [data, soundOn]);
+    audio.current?.setAudible(soundOn && Boolean(wrap));
+  }, [wrap, soundOn]);
 
   useEffect(() => () => {
     request.current?.abort();
@@ -67,29 +149,26 @@ export function ReplayApp({ currentYear, shared, personalYear, connectionError, 
     audio.current = null;
   }, []);
 
-  async function reveal(profile: PublicProfile, year: number) {
+  function reveal(profile: PublicProfile, year: number) {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    const sound = enableSound();
-    setLoading(true);
+    setLoading({ year, username: profile.username });
     setError("");
-    try {
-      const result = await fetchWrapped(profile.username, year, controller);
-      if (controller.signal.aborted) return;
-      if (result.profile.accountId !== profile.accountId) throw new Error("This GitHub profile changed. Enter the username again to refresh the lookup.");
-      setData(result);
-      void sound.then((playing) => { if (!controller.signal.aborted) setSoundOn(playing); });
-    } catch (failure) {
-      if (!controller.signal.aborted) setError(readError(failure));
-    } finally {
-      if (!controller.signal.aborted) setLoading(false);
-    }
+    void load(profile.username, year, controller, "public", profile.accountId);
+  }
+
+  function cancelLoading() {
+    request.current?.abort();
+    setLoading(null);
+    window.requestAnimationFrame(() => document.getElementById("account")?.focus());
+    if (personalYear) void fetch("/api/github/personal", { method: "POST", keepalive: true }).catch(() => {});
+    if (personalYear || sharedUsername) window.history.replaceState(null, "", "/");
   }
 
   function toggleSound() {
     if (soundOn) setSoundOn(false);
-    else void enableSound().then(setSoundOn);
+    else void enableSound().then(playing => { if (audio.current) setSoundOn(playing); });
   }
 
   function close() {
@@ -98,15 +177,19 @@ export function ReplayApp({ currentYear, shared, personalYear, connectionError, 
     audio.current = null;
     setSoundOn(false);
     setClosed(true);
-    setData(undefined);
-    if (data?.visibility === "personal") void fetch("/api/github/personal", { method: "POST", keepalive: true }).catch(() => {});
+    setWrap(undefined);
+    if (wrap?.data.visibility === "personal") void fetch("/api/github/personal", { method: "POST", keepalive: true }).catch(() => {});
     if (sharedUsername || personalYear || window.location.hash) window.history.replaceState(null, "", "/");
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
-  if (data) return <ReplayStory key={`${data.profile.accountId}:${data.year}`} data={data} soundOn={soundOn}
+  if (wrap) return <ReplayStory key={`${wrap.data.profile.accountId}:${wrap.data.year}`} {...wrap} previous={previous} soundOn={soundOn}
     onToggleSound={toggleSound} onClose={close}/>;
-  return <ReplayLookup currentYear={currentYear} initialYear={personalYear ?? sharedYear ?? currentYear} connectEnabled={connectEnabled}
-    initialUsername={closed ? "" : sharedUsername ?? ""} loading={loading} loadError={error}
-    onReveal={(profile, year) => void reveal(profile, year)}/>;
+  return <>
+    <div hidden={Boolean(loading)}>
+      <ReplayLookup currentYear={currentYear} initialYear={personalYear ?? sharedYear ?? currentYear} connectEnabled={connectEnabled}
+        initialUsername={closed ? "" : sharedUsername ?? ""} loading={Boolean(loading)} loadError={error} onReveal={reveal}/>
+    </div>
+    {loading && <WrapLoading {...loading} onCancel={cancelLoading} onOpen={() => openWhileLoading.current?.()}/>}
+  </>;
 }

@@ -5,7 +5,7 @@ import { activityRhythm } from "@/lib/analytics/replay-story";
 import { replayEndpoint } from "@/lib/replay-url";
 import { usernameSchema } from "@/lib/validation/inputs";
 import type { WrappedData } from "@/types/wrapped";
-import { requestJson } from "./replay-lookup";
+import { requestJson } from "@/lib/request-json";
 import { Avatar } from "./replay-art";
 import { dateLabel, format } from "./story-panels";
 

@@ -58,7 +58,7 @@ export type WrappedData = {
   completeness: { status: "complete" | "partial"; notes: string[] };
 };
 
-export type FeatureChange = { title: string; url: string; source: string };
+export type FeatureChange = { title: string; description: string | null; kind?: "update" };
 export type ChangeReport = {
   linesAdded: Metric<number>;
   linesRemoved: Metric<number>;

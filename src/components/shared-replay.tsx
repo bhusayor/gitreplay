@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { WrappedData } from "@/types/wrapped";
 import { replayEndpoint } from "@/lib/replay-url";
 import { Mark } from "./replay-art";
-import { requestJson } from "./replay-lookup";
+import { requestJson } from "@/lib/request-json";
 import { ReplayCard } from "./wrapped-summary";
 
 export function SharedReplay({ username, year }: { username: string; year: number }) {

@@ -1,63 +1,35 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { ChangeBatch, ChangeReport, Metric, WrappedData } from "@/types/wrapped";
-import { changeTotals } from "@/lib/analytics/change-totals";
-import { requestJson } from "./replay-lookup";
+import { useEffect, useSyncExternalStore } from "react";
+import type { Metric } from "@/types/wrapped";
+import type { ReportReader } from "@/lib/replay-reports";
 
 function valueText(metric: Metric<number>) {
   if (metric.value === null) return "Unavailable";
   return (metric.status === "partial" ? "≥ " : "") + metric.value.toLocaleString("en");
 }
 
-export function CodeChanges({ data, project }: { data: WrappedData; project?: string }) {
-  const root = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(Boolean(project));
-  const [report, setReport] = useState<ChangeReport>();
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  const scan = useRef<ReturnType<typeof changeTotals> | null>(null);
-  const [reading, setReading] = useState(false);
-  const { username, accountId } = data.profile;
-  const { year, visibility } = data;
-  const { through } = data.sourceWindow;
+type ChangeReportState = ReturnType<ReportReader["snapshot"]>;
 
-  useEffect(() => {
-    if (visible || !root.current) return;
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) setVisible(true);
-    }, { rootMargin: "150px" });
-    observer.observe(root.current);
-    return () => observer.disconnect();
-  }, [visible]);
-  useEffect(() => {
-    if (!visible) return;
-    const controller = new AbortController();
-    const totals = scan.current ??= changeTotals();
-    async function load() {
-      do {
-        const batch = await requestJson<ChangeBatch>("/api/github/changes", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username, accountId, year, through, visibility, project, pending: totals.pending }),
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(26_000)]),
-        });
-        if (controller.signal.aborted) return;
-        setReport(totals.add(batch));
-        setReading(batch.pending.length > 0);
-      } while (totals.pending?.length);
-    }
-    void load().catch((reason: unknown) => {
-      if (controller.signal.aborted) return;
-      setReading(false);
-      setError(reason instanceof Error ? reason.message : "Couldn’t load code changes.");
-    });
-    return () => controller.abort();
-  }, [visible, username, accountId, year, through, visibility, project, attempt]);
+export function useChangeReport(reader: ReportReader) {
+  const state = useSyncExternalStore(reader.subscribe, reader.snapshot, reader.snapshot);
+  useEffect(() => { void reader.load(); }, [reader]);
+  return state;
+}
 
-  return <div className="change-report" ref={root}>
-    {project && <h2>Code changes</h2>}
-    {error && <p role="status">{error} <button type="button" onClick={() => { setError(""); setAttempt(n => n + 1); }}>Try again</button></p>}
-    {!report && !error && <p role="status">Reading commit history…</p>}
+export function CodeChanges({ reader }: { reader: ReportReader }) {
+  const state = useChangeReport(reader);
+  return <div className="change-report">
+    {state.error && <p role="status">{state.error} <button type="button" onClick={() => void reader.retry()}>Try again</button></p>}
+    <ChangeFigures state={state}/>
+  </div>;
+}
+
+export function ChangeFigures({ state: { report, reading, error }, project }: { state: ChangeReportState; project?: boolean }) {
+  return <>
+    {!report && (!error || project) && <p role={reading ? "status" : undefined}>
+      {reading ? "Reading commit history…" : "Code change totals unavailable."}
+    </p>}
     {report && <>
         <dl className="diff-figures">
           {([["Lines added", report.linesAdded], ["Lines removed", report.linesRemoved],
@@ -73,13 +45,6 @@ export function CodeChanges({ data, project }: { data: WrappedData; project?: st
           {reading && " Reading more commits…"}
           {" PRs you authored, counted by creation and merge date."}</p>
         <details className="diff-method"><summary>Which lines count?</summary><p>GitHub’s additions and deletions include changes to code, documentation, and generated files. Repeated changes to a line count each time. Each commit counts once.</p></details>
-        {project && <section className="feature-log">
-          <h3>Feature highlights</h3>
-          {report.features.length ? <ul>{report.features.map(feature => <li key={feature.url}>
-            <a href={feature.url} target="_blank" rel="noreferrer"><span>{feature.title}</span><small>{feature.source} ↗</small></a>
-          </li>)}</ul> : <p>No feature-marked changes found in the available records.</p>}
-          <details><summary>How features are picked</summary><p>Up to 12 highlights from your default-branch commits and your 50 most recently updated PRs merged during this period. A feat: or feature: title, or a feature or enhancement PR label, identifies a feature.</p></details>
-        </section>}
       </>}
-  </div>;
+  </>;
 }

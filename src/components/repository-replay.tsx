@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Metric, ProjectReplay, WrappedData } from "@/types/wrapped";
 import { dateLabel, format, formatPercent } from "./story-panels";
-import { CodeChanges } from "./change-report";
+import type { ReportReader } from "@/lib/replay-reports";
+import { ChangeFigures, useChangeReport } from "./change-report";
 import { Mark } from "./replay-art";
 
 function projectMetrics(project: ProjectReplay, data: WrappedData) {
@@ -21,9 +22,14 @@ function annualShare(local: Metric<number>, annual: Metric<number>) {
   return share > 0 && share < 0.05 ? "<0.1%" : formatPercent(share);
 }
 
-export function ProjectPage({ project, data, onClose }: { project: ProjectReplay; data: WrappedData; onClose: () => void }) {
+export function ProjectPage({ project, data, reader, onClose }: { project: ProjectReplay; data: WrappedData; reader: ReportReader; onClose: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const metrics = projectMetrics(project, data);
+  const changes = useChangeReport(reader);
+  const features = changes.report?.features ?? [];
+  const updatesOnly = features[0]?.kind === "update";
+  const historyIncomplete = changes.report?.linesAdded.status !== "complete";
+  const [owner, name] = project.name.split("/");
 
   useEffect(() => {
     heading.current?.focus();
@@ -35,32 +41,53 @@ export function ProjectPage({ project, data, onClose }: { project: ProjectReplay
       <button type="button" className="return-link" onClick={onClose}>Back to replay</button>
     </header>
     <div className="project-page-inner frame">
-      <div className="project-page-copy">
-        <p className="eyebrow">Repository activity{project.private && " · Private"}</p>
-        <p className="project-owner">{project.name.split("/")[0]}</p>
-        <h1 id="project-heading" tabIndex={-1} ref={heading}>{project.name.split("/")[1]}</h1>
-        <p className="project-attribution">Activity by @{data.profile.username} in {data.year}, through {dateLabel(data.dataCutoffDate)} UTC.</p>
-        {project.createdThisYear.value === true && <p className="project-created">You created this repository in {data.year}.</p>}
+      <header className="project-page-copy">
+        <div>
+          <p className="project-owner">{owner}{project.private && " · Private"}</p>
+          <h1 id="project-heading" tabIndex={-1} ref={heading}>{name}</h1>
+          <p className="project-attribution">Activity by @{data.profile.username} in {data.year}, through {dateLabel(data.dataCutoffDate)} UTC.</p>
+          {project.createdThisYear.value === true && <p className="project-created">You created this repository in {data.year}.</p>}
+        </div>
         <a className="project-github-link" href={project.url} target="_blank" rel="noreferrer">Open on GitHub</a>
-      </div>
+      </header>
       <div className="project-page-stats">
-        <CodeChanges key={project.name} data={data} project={project.name}/>
-        <h2 className="project-contribution-heading">Contributions by type</h2>
-        <dl className="project-metrics">
-          {metrics.map(({ label, local, annual }) => {
-            const share = annualShare(local, annual);
-            return <div key={label}>
-              <dt>{label}{local.status === "partial" ? " (partial)" : ""}</dt>
-              <dd data-unavailable={local.value === null}>{local.value === null ? "Unavailable" : format(local.value)}</dd>
-              {share !== undefined && <dd className="project-share">
-                {share} of your annual count
-                <progress aria-hidden="true" max={annual.value ?? 1} value={local.value ?? 0}/>
-              </dd>}
-            </div>;
-          })}
-        </dl>
-        {metrics.some(({ local }) => local.status === "unavailable") && <p>GitHub didn’t return every count for this repository.</p>}
+        <section className="change-report" aria-labelledby="project-changes-heading">
+          <h2 id="project-changes-heading">Code changes</h2>
+          <ChangeFigures state={changes} project/>
+        </section>
+        <section aria-labelledby="project-contributions-heading">
+          <h2 id="project-contributions-heading">Contributions by type</h2>
+          <dl className="project-metrics">
+            {metrics.map(({ label, local, annual }) => {
+              const share = annualShare(local, annual);
+              return <div key={label}>
+                <dt>{label}{local.status === "partial" ? " (partial)" : ""}</dt>
+                <dd data-unavailable={local.value === null}>{local.value === null ? "Unavailable" : format(local.value)}</dd>
+                {share !== undefined && <dd className="project-share">
+                  {share} of your annual count
+                  <progress aria-hidden="true" max={annual.value ?? 1} value={local.value ?? 0}/>
+                </dd>}
+              </div>;
+            })}
+          </dl>
+          {metrics.some(({ local }) => local.status === "unavailable") && <p>GitHub didn’t return every count for this repository.</p>}
+        </section>
       </div>
+      <section className="feature-log" aria-labelledby="project-features-heading">
+        <h2 id="project-features-heading">{updatesOnly ? "Project updates" : "What you shipped"}</h2>
+        {features.length > 0 && <ul className="project-feature-grid">
+          {features.map(feature => <li key={feature.title}>
+            <h3>{feature.title}</h3>
+            {feature.description ? <p className="feature-description">{feature.description}</p> : <p className="feature-description-missing">No description on GitHub.</p>}
+          </li>)}
+        </ul>}
+        {changes.error ? <p role="status">{changes.error} <button type="button" onClick={() => void reader.retry()}>Try again</button></p>
+          : changes.reading ? <p role="status">Looking for feature highlights…</p>
+          : features.length === 0 && <p>{historyIncomplete
+            ? "GitHub returned too little history to check for shipped changes."
+            : "No authored changes with descriptive titles or notes were found for this period."}</p>}
+        <details><summary>How features are picked</summary><p>Highlights come from your default-branch commits and up to 50 of your merged PRs from this period. Feature labels, feat: titles, and titles that describe a new capability qualify. Other documented changes appear under Project updates when none qualify.</p></details>
+      </section>
     </div>
   </section>;
 }

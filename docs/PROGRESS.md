@@ -153,3 +153,35 @@ This log records completed work and verified checks. Planned work belongs in `RO
 ## Homepage calendar for 2026
 
 Replaced the example profile’s saved contribution counts with a January–December 2026 calendar. The green date cells spell the year. A caption below the chart shows 2026 and the date selected by touch, pointer, or keyboard.
+
+## 2026-12-05 — Wrap preparation, feature descriptions and soundtrack
+
+- Added a pixel-heart loader that prepares account code changes, the first two project reports and the prior-year comparison. Larger scans continue after the wrap opens. Each report reuses its results while the wrap stays open.
+- Project feature highlights now show titles and short descriptions from GitHub. The header sound control starts off and can enable an original 114 BPM loop with drums, bass and keys.
+- Verified the GitHub GraphQL schema, lint, strict TypeScript, production build, 81 unit and integration tests, and 10 browser tests. The mobile test holds report requests open to verify the loading screen, checks that project data is reused, and exercises the sound toggle.
+
+## 2026-12-05 — Interactive wrap loader
+
+The loading screen shows actual request status for the contribution calendar, code changes, project highlights and year-over-year comparison. Visitors can remix the pixel board or open the wrap as soon as the calendar is ready. The mobile browser test verifies the artwork changes, opening early, and reuse of reports that finish in the background.
+
+Lint, strict TypeScript, the production build, 81 unit and integration tests, and 10 browser tests passed.
+
+## 2026-12-05 — Project highlights layout
+
+Project reports now lead with the repository title and place “What you shipped” immediately below it. Each highlight has a title and a GitHub-sourced description in a color-block card. Desktop shows two columns, mobile shows one, and code changes and contributions follow the cards. The report uses one reader for both features and stats.
+
+Verified the project layout at 320 px and 1440 px. Lint, strict TypeScript, the production build, 81 unit and integration tests, and 10 browser tests passed.
+
+## 2026-12-05 — Project report order and full descriptions
+
+Code changes and contributions now appear before “What you shipped.” The feature cards use the report’s Instrument Serif headings and green panels. Descriptions retain their full text and line breaks, with hidden HTML comments removed.
+
+Verified the production build, lint, strict TypeScript, 81 unit and integration tests, and 10 browser tests. Coverage includes a description longer than the previous 280-character limit.
+
+## 2026-12-05 — Pastel feature cards
+
+The feature grid cycles through mint, apricot, lavender, and blush. Verified the palette in desktop and mobile browser runs. The production build, lint, strict TypeScript, 81 unit and integration tests, and 10 browser tests passed.
+
+## 2026-12-05 — Feature card styling
+
+Feature cards now alternate yellow, deep green, and red with dark outlines and offset shadows. On desktop, cards tilt slightly in alternating directions. Verified the production build, lint, strict TypeScript, 81 unit and integration tests, and 10 browser tests.

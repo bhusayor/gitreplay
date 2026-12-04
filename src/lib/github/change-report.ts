@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { metric, unavailable } from "@/lib/analytics/annual";
+import { projectHighlights } from "@/lib/analytics/project-highlights";
 import type { ChangeBatch, HistoryTask, FeatureChange } from "@/types/wrapped";
 import type { GitHubClient } from "./client";
 import { fail, normalizeHttpError, success, type Result } from "./errors";
@@ -10,7 +11,7 @@ const count = z.number().int().nonnegative();
 export const repositoryName = z.string().max(180).regex(/^[a-z\d-]+\/[a-z\d._-]+$/i).refine(name => !/\/(?:\.|\.\.)$/.test(name));
 const repository = z.object({ nameWithOwner: repositoryName, visibility: z.enum(["PUBLIC", "PRIVATE", "INTERNAL"]) });
 const pull = z.object({
-  number: count, title: z.string(), url: z.url({ hostname: /^github\.com$/, protocol: /^https$/ }),
+  title: z.string(), body: z.string().optional(),
   repository, labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }).nullable(),
 });
 const scopeSchema = z.object({
@@ -26,7 +27,7 @@ const scopeSchema = z.object({
 });
 const oid = z.string().regex(/^[a-f\d]{40,64}$/i);
 const commit = z.object({
-  oid, additions: count, deletions: count, committedDate: z.iso.datetime({ offset: true }), messageHeadline: z.string(),
+  oid, additions: count, deletions: count, committedDate: z.iso.datetime({ offset: true }), messageHeadline: z.string().optional(), messageBody: z.string().optional(),
   parents: z.object({ totalCount: count }),
 });
 const historySchema = z.object({ repository: repository.extend({
@@ -53,13 +54,25 @@ async function query<T>(client: GitHubClient, operation: string, variables: obje
 }
 
 const featurePrefix = /^feat(?:ure)?(?:\([^)]*\))?!?:\s*(.+)/i;
-function featureTitle(title: string) {
-  return featurePrefix.exec(title)?.[1]?.trim();
+const featureLabel = /^(?:(?:type|kind)\s*[:/]\s*)?(?:feature|enhancement)(?: request)?$/i;
+const featureVerb = /^(?:add(?:ed|s)?|implement(?:ed|s)?|introduce[ds]?|enable[ds]?|support(?:ed|s)?|build|built|launch(?:ed|es)?)\s+(.+)/i;
+const upkeepSubject = /^(?:(?:a|an|the) )?(?:unit tests?|tests?|test coverage|dependencies|dependency|lockfiles?|lint(?:ing)?|readme|docs?|documentation|comments?|ci|formatting)\b/i;
+const genericTitle = /^(?:initial commit|first commit|wip|test|tests|update|updates|fix|fixes|changes|misc changes|minor changes|merge|bump|release|version|placeholder|untitled|sync|deploy)(?:[.!]+)?$/i;
+
+function shippedHighlight(title: string, body: string | undefined, markedFeature = false): FeatureChange | undefined {
+  const prefixed = featurePrefix.exec(title)?.[1];
+  const name = (prefixed ?? title).replace(/\s*\(#\d+\)$/, "").trim();
+  const description = body?.replace(/<!--[\s\S]*?-->/g, "").trim() || null;
+  const subject = featureVerb.exec(name)?.[1];
+  if (markedFeature || prefixed || (subject && !upkeepSubject.test(subject))) return { title: name, description };
+  const significantTitle = name.replace(/^[a-z]+(?:\([^)]*\))?!?:\s*/i, "").trim();
+  if (!description && (genericTitle.test(significantTitle) || !/\p{L}.*\s+.*\p{L}/u.test(significantTitle))) return;
+  return { title: name, description, kind: "update" };
 }
 
 // Each subsequent page reads the same Git revision, even if the branch advances.
 async function readHistory(client: GitHubClient, task: HistoryTask, author: string, window: Window,
-  record: (node: z.infer<typeof commit>, repo: string) => void, signal: AbortSignal, claimPage: () => boolean) {
+  record: (node: z.infer<typeof commit>) => void, signal: AbortSignal, claimPage: () => boolean, featureDetails: boolean) {
   const repo = task.repo;
   const [owner, name] = repo.split("/");
   let revision = task.revision ?? "HEAD";
@@ -67,7 +80,7 @@ async function readHistory(client: GitHubClient, task: HistoryTask, author: stri
   let read = false;
   const cursors = new Set<string>();
   while (!signal.aborted && claimPage()) {
-    const page: Result<z.infer<typeof historySchema>> = await query(client, changeHistoryQuery, { owner, name, author, ...window, revision, cursor }, historySchema, signal);
+    const page: Result<z.infer<typeof historySchema>> = await query(client, changeHistoryQuery, { owner, name, author, ...window, revision, cursor, featureDetails }, historySchema, signal);
     if (!page.ok) {
       if (page.code === "rate_limited") return { read, complete: false, failure: page };
       if (["timeout", "upstream_unavailable"].includes(page.code) && !task.retried) {
@@ -86,7 +99,7 @@ async function readHistory(client: GitHubClient, task: HistoryTask, author: stri
     read = true;
     for (const node of nodes) {
       const day = Date.parse(node.committedDate);
-      if (node.parents.totalCount <= 1 && day >= Date.parse(window.from) && day <= Date.parse(window.through)) record(node, repo);
+      if (node.parents.totalCount <= 1 && day >= Date.parse(window.from) && day <= Date.parse(window.through)) record(node);
     }
     if (!pageInfo.hasNextPage) return { read, complete: true };
     if (!pageInfo.endCursor || pageInfo.endCursor === cursor || cursors.has(pageInfo.endCursor)) return { read, complete: false };
@@ -117,18 +130,12 @@ export async function getChangeReport(client: GitHubClient, login: string, accou
   const remaining: HistoryTask[] = [];
   const repositories: string[] = [];
   const diffs: ChangeBatch["diffs"] = [];
-  const features = new Map<string, FeatureChange>();
-  const addFeature = (change: FeatureChange) => {
-    const key = change.title.replace(/\s*\(#\d+\)$/, "").trim().toLowerCase();
-    if (key && features.size < 12 && !features.has(key)) features.set(key, change);
-  };
+  const highlights = projectHighlights();
   for (const pr of merged?.nodes ?? []) {
     if (!pr || !project || pr.repository.nameWithOwner.toLowerCase() !== project.toLowerCase()
       || (client.visibility === "public" && pr.repository.visibility !== "PUBLIC")) continue;
-    const title = featureTitle(pr.title);
-    if (title || pr.labels?.nodes.some(label => /^(feature|enhancement)$/i.test(label.name))) {
-      addFeature({ title: title ?? pr.title, url: pr.url, source: `PR #${pr.number}` });
-    }
+    const highlight = shippedHighlight(pr.title, pr.body, pr.labels?.nodes.some(label => featureLabel.test(label.name.trim())));
+    if (highlight) highlights.add(highlight);
   }
 
   const seen = new Set<string>();
@@ -136,14 +143,16 @@ export async function getChangeReport(client: GitHubClient, login: string, accou
   let blocked: Extract<Result<never>, {ok: false}> | undefined;
   const finishBy = Date.now() + 6_000;
   const withinBudget = () => pages < 12 && Date.now() < finishBy && !signal.aborted && !blocked;
-  const record = (node: z.infer<typeof commit>, repo: string) => {
+  const record = (node: z.infer<typeof commit>) => {
     if (seen.has(node.oid)) return;
     seen.add(node.oid);
     diffs.push([node.oid, node.additions, node.deletions]);
     added += node.additions;
     removed += node.deletions;
-    const title = project && featureTitle(node.messageHeadline);
-    if (title) addFeature({ title, url: `https://github.com/${repo}/commit/${node.oid}`, source: node.oid.slice(0, 7) });
+    if (project && node.messageHeadline) {
+      const highlight = shippedHighlight(node.messageHeadline, node.messageBody);
+      if (highlight) highlights.add(highlight);
+    }
   };
   async function worker() {
     while (next < tasks.length && withinBudget()) {
@@ -152,7 +161,7 @@ export async function getChangeReport(client: GitHubClient, login: string, accou
         if (!withinBudget()) return false;
         pages++;
         return true;
-      });
+      }, Boolean(project));
       if (history.read) repositories.push(task.repo);
       if (history.failure) blocked = history.failure;
       if (history.next) remaining.push(history.next);
@@ -169,6 +178,6 @@ export async function getChangeReport(client: GitHubClient, login: string, accou
     linesAdded: lineCount(added), linesRemoved: lineCount(removed),
     opened: opened ? metric(opened.issueCount, "measured") : unavailable(),
     merged: merged ? metric(merged.issueCount, "measured") : unavailable(),
-    features: [...features.values()], commitsRead: seen.size, repositoriesRead: repositories.length,
+    features: highlights.values(), commitsRead: seen.size, repositoriesRead: repositories.length,
   });
 }
